@@ -20,12 +20,14 @@ a{color:inherit;font-size:14px}
 <p><a href="https://uniqueyou-media.com/en/legal.html">Imprint and privacy</a></p>
 <noscript><p>Please turn on JavaScript to open this page.</p></noscript>
 <script>
+// Neuer Link im selben Tab: Seite neu laden
+addEventListener('hashchange', () => location.reload());
 (async () => {
   try {
     const text = location.hash.slice(1);
     if (!text) throw new Error('no key');
     const load = async file => {
-      const res = await fetch(file);
+      const res = await fetch(file, { cache: 'no-cache' });
       if (!res.ok) throw new Error(res.status);
       return res.arrayBuffer();
     };

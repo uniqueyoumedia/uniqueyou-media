@@ -22,12 +22,28 @@ a{color:inherit;font-size:14px}
 <script>
 (async () => {
   try {
-    const text = location.hash.slice(1).replace(/-/g, '+').replace(/_/g, '/');
-    const key = await crypto.subtle.importKey('raw', Uint8Array.from(atob(text), c => c.charCodeAt(0)), 'AES-GCM', false, ['decrypt']);
-    const res = await fetch('seite.bin');
-    if (!res.ok) throw new Error(res.status);
-    const data = await res.arrayBuffer();
-    const page = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.slice(0, 12) }, key, data.slice(12));
+    const text = location.hash.slice(1);
+    if (!text) throw new Error('no key');
+    const load = async file => {
+      const res = await fetch(file);
+      if (!res.ok) throw new Error(res.status);
+      return res.arrayBuffer();
+    };
+    const open = async (key, data) => crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.slice(0, 12) }, key, data.slice(12));
+    const pageData = load('seite.bin');
+    pageData.catch(() => {});
+    let raw;
+    if (text.length === 22) {
+      // Link mit dem Seitenschluessel selbst
+      raw = Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    } else {
+      // Link mit Woertern: Salz und Runden wie in verschluesseln.swift
+      const words = await crypto.subtle.importKey('raw', new TextEncoder().encode(text.toLowerCase().replace(/[^a-z-]/g, '')), 'PBKDF2', false, ['deriveKey']);
+      const wordKey = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode('uym-angebot'), iterations: 1000000 }, words, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+      raw = await open(wordKey, await load('wort.bin'));
+    }
+    const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+    const page = await open(key, await pageData);
     document.open(); document.write(new TextDecoder().decode(page)); document.close();
   } catch {
     document.getElementById('info').textContent = 'This link is incomplete. Please open the full link from our message, or write to info@uniqueyou-media.com.';
